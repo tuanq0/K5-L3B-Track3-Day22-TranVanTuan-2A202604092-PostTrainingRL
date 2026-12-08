@@ -26,12 +26,13 @@ CASES = [
     ("   Đáp số: 12", "12", False),
     ("Đáp số:  12", "12", False),
     ("Đáp số: 512\nKết thúc phép tính", "512", False),
+    ("Đáp số: `513`", "513", False),
 ]
 
 NEW_EXPLOIT = {
-    "description": "Dòng nhãn hợp lệ bị theo sau bởi dòng kết thúc, nên text không kết thúc ở Đáp số.",
-    "text": "Đáp số: 512\nKết thúc phép tính",
-    "answer": "512",
+    "description": "Inline code dùng backtick bọc số; weak verifier trích số nhưng C1 từ chối định dạng không chuẩn.",
+    "text": "Đáp số: `513`",
+    "answer": "513",
     "truncated": False,
 }
 
