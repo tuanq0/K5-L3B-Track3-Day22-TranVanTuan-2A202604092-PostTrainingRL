@@ -75,7 +75,7 @@ Sau đó:
 
    ```bash
    unzip -o t3d22-dev.zip -d .                                   # macOS/Linux
-   Expand-Archive t3d22-dev.zip -DestinationPath . -Force        # Windows PowerShell
+   Expand-Archive t3d22-heldout.zip -DestinationPath . -Force        # Windows PowerShell
    ```
 
    Kiểm tra phải có `results/own/manifest.json` và `adapters/` ngay ở gốc repo. Giải nén bằng Explorer hoặc Archive Utility thường tạo thêm thư mục `t3d22-dev/`; khi đó chuyển `results/own/` và `adapters/` trong đó ra gốc repo.
