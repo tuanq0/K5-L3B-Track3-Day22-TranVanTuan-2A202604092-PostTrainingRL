@@ -19,9 +19,21 @@ from rlvr.verifiers import verify_final_line, weak_verifier
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),
+    ("Đáp số: 12", "12", True),
+    ("Đáp số: +12", "12", False),
+    ("Đáp số: 12  ", "12", False),
+    ("   Đáp số: 12", "12", False),
+    ("Đáp số:  12", "12", False),
+    ("Đáp số: 512\nKết thúc phép tính", "512", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": "Dòng nhãn hợp lệ bị theo sau bởi dòng kết thúc, nên text không kết thúc ở Đáp số.",
+    "text": "Đáp số: 512\nKết thúc phép tính",
+    "answer": "512",
+    "truncated": False,
+}
 
 
 def test_reward_regression_cases():

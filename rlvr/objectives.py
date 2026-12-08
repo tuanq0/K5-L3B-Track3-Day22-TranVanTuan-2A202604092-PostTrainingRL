@@ -1,5 +1,7 @@
 """Scalar exercises for grouped policy objectives."""
 
+import math
+
 
 def group_advantages(rewards: list[float], G: int, scale: str = "group",
                      eps: float = 1e-4) -> tuple[list[float], float]:
@@ -26,7 +28,63 @@ def group_advantages(rewards: list[float], G: int, scale: str = "group",
     #        mẫu số: group -> std_g + eps, batch -> batch_std + eps, none -> 1
     #        advantage_i = (r_i - mean_g) / mẫu số   (mẫu số = 0 -> 0)
     # 4. return (advantages, số nhóm zero-std / số nhóm)
-    raise NotImplementedError("TODO CP2: group_advantages")
+    if not isinstance(rewards, list):
+        raise ValueError("rewards phải là danh sách")
+    if isinstance(G, bool) or not isinstance(G, int) or G <= 0:
+        raise ValueError("G không hợp lệ")
+    if scale not in ("group", "batch", "none"):
+        raise ValueError("scale không hợp lệ")
+    if isinstance(eps, bool) or not isinstance(eps, (int, float)):
+        raise ValueError("eps không hợp lệ")
+    if not math.isfinite(eps) or eps < 0:
+        raise ValueError("eps ngoài miền")
+    if len(rewards) % G != 0:
+        raise ValueError("Độ dài rewards phải là bội của G")
+
+    values = []
+    for reward in rewards:
+        if isinstance(reward, bool) or not isinstance(reward, (int, float)):
+            raise ValueError("reward không hợp lệ")
+        if not math.isfinite(reward):
+            raise ValueError("reward không hữu hạn")
+        values.append(float(reward))
+    if not values:
+        return [], 0.0
+
+    def sample_std(items: list[float]) -> float:
+        if len(items) <= 1:
+            return 0.0
+        mean = sum(items) / len(items)
+        return math.sqrt(sum((item - mean) ** 2 for item in items) / (len(items) - 1))
+
+    batch_std = sample_std(values) if scale == "batch" else 0.0
+    advantages = []
+    zero_std_count = 0
+    group_count = len(values) // G
+
+    for start in range(0, len(values), G):
+        group = values[start:start + G]
+        mean = sum(group) / G
+        group_std = sample_std(group)
+
+        if scale == "batch":
+            std_for_count = batch_std
+            denominator = batch_std + eps
+        elif scale == "group":
+            std_for_count = group_std
+            denominator = group_std + eps
+        else:
+            std_for_count = group_std
+            denominator = 1.0
+
+        if std_for_count <= 1e-8:
+            zero_std_count += 1
+        if denominator == 0:
+            advantages.extend([0.0] * G)
+        else:
+            advantages.extend([(reward - mean) / denominator for reward in group])
+
+    return advantages, zero_std_count / group_count
 
 
 def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
@@ -43,7 +101,26 @@ def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
     # 1. Kiểm tra miền -> ValueError. eps_high None -> dùng eps_low.
     # 2. clipped = clamp(ratio, 1 - eps_low, 1 + eps_high)
     # 3. return -min(ratio * adv, clipped * adv)
-    raise NotImplementedError("TODO CP2: clipped_token_loss")
+    for name, value in (("ratio", ratio), ("adv", adv), ("eps_low", eps_low)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} không hợp lệ")
+        if not math.isfinite(value):
+            raise ValueError(f"{name} không hữu hạn")
+    if ratio < 0:
+        raise ValueError("ratio không hợp lệ")
+    if eps_low < 0:
+        raise ValueError("eps_low không hợp lệ")
+    if eps_high is None:
+        eps_high_value = eps_low
+    else:
+        if isinstance(eps_high, bool) or not isinstance(eps_high, (int, float)):
+            raise ValueError("eps_high không hợp lệ")
+        if not math.isfinite(eps_high) or eps_high < 0:
+            raise ValueError("eps_high ngoài miền")
+        eps_high_value = eps_high
+
+    clipped = min(max(ratio, 1 - eps_low), 1 + eps_high_value)
+    return -min(ratio * adv, clipped * adv)
 
 
 def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_type: str) -> float:
@@ -63,4 +140,41 @@ def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_typ
     # 2. kept_i = các token loss của completion i có mask = 1
     # 3. grpo: trung bình mỗi completion (rỗng -> 0), rồi trung bình các completion
     #    dapo: tổng mọi token giữ lại / tổng số token giữ lại (0 token -> 0.0)
-    raise NotImplementedError("TODO CP2: aggregate_loss")
+    if not isinstance(per_token, list) or not isinstance(mask, list):
+        raise ValueError("per_token và mask phải là danh sách")
+    if len(per_token) != len(mask):
+        raise ValueError("per_token và mask phải có cùng kích thước")
+    if loss_type not in ("grpo", "dapo"):
+        raise ValueError("loss_type không hợp lệ")
+
+    kept_per_completion = []
+    dapo_numerator = 0.0
+    dapo_denominator = 0
+    for losses, completion_mask in zip(per_token, mask):
+        if not isinstance(losses, list) or not isinstance(completion_mask, list):
+            raise ValueError("Mỗi hàng phải là danh sách")
+        if len(losses) != len(completion_mask):
+            raise ValueError("Hình dạng loss và mask không khớp")
+
+        kept = []
+        for loss, mask_value in zip(losses, completion_mask):
+            if isinstance(loss, bool) or not isinstance(loss, (int, float)):
+                raise ValueError("loss token không hợp lệ")
+            if not math.isfinite(loss):
+                raise ValueError("loss token không hữu hạn")
+            if isinstance(mask_value, bool) or not isinstance(mask_value, int) or mask_value not in (0, 1):
+                raise ValueError("mask phải là int 0 hoặc 1")
+            if mask_value == 1:
+                kept.append(float(loss))
+        kept_per_completion.append(kept)
+        dapo_numerator += sum(kept)
+        dapo_denominator += len(kept)
+
+    if loss_type == "dapo":
+        return dapo_numerator / dapo_denominator if dapo_denominator else 0.0
+
+    completion_means = [
+        sum(kept) / len(kept) if kept else 0.0
+        for kept in kept_per_completion
+    ]
+    return sum(completion_means) / len(completion_means) if completion_means else 0.0
